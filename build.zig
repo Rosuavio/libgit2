@@ -537,7 +537,9 @@ pub fn build(b: *std.Build) !void {
             "-DCLAR_FIXTURE_PATH", // See clar_fix step below
             "-DCLAR_TMPDIR=\"libgit2_tests\"",
             "-DCLAR_WIN32_LONGPATHS",
+            "-DCLAR_HAS_REALPATH",
             "-DGIT_DEPRECATE_HARD",
+            "-fno-sanitize=shift", // ignore safe shift at `tests/clar/clar/sandbox.h:194:41`
         };
         runner.addCSourceFiles(.{
             .root = libgit_src.path("tests/libgit2"),
@@ -585,10 +587,6 @@ pub fn build(b: *std.Build) !void {
             // This path isn't known at configure-time, so we have to create a dedicated build step.
             // This step replaces *reads* of the `CLAR_FIXTURE_PATH` macro in a local-cache copy of the source code
             // (see clar_src). Thankfully the macro is only read by `tests/clar/clar/fixture.h` once.
-            //
-            // Additionally fixes a bug in tests/clar/clar.c where the stat type macros can be
-            // mismatched when targeting windows (specifically mingw-w64), causing compile errors on zig 0.17.0.
-            // @Todo remove this patch when updating upstream to 1.9.1 or later
             const clar_fix = b.addExecutable(.{
                 .name = "clar_fix",
                 .root_module = b.createModule(.{
@@ -598,7 +596,6 @@ pub fn build(b: *std.Build) !void {
             });
 
             const run_fix = b.addRunArtifact(clar_fix);
-            run_fix.addFileArg(clar_src.path(b, "clar.c"));
             run_fix.addFileArg(clar_src.path(b, "clar/fixtures.h"));
             run_fix.addDirectoryArg(resources_dir);
             runner_exe.step.dependOn(&run_fix.step);
@@ -672,24 +669,13 @@ pub fn build(b: *std.Build) !void {
 
             const only_offline = b.option(bool, "test-offline", "Only run offline tests") orelse false;
             if (!only_offline) {
-                helper.addTest("auth_clone", &.{
-                    "-sonline::clone::cred",
-                    "-xonline::clone::credentials_via_custom_headers", // See comment below
-                });
+                helper.addTest("auth_clone", &.{"-sonline::clone::cred"});
                 helper.addTest("auth_clone_and_push", &.{ "-sonline::clone::push", "-sonline::push" });
                 helper.addTest("gitdaemon", &.{"-sonline::push"});
                 helper.addTest("gitdaemon_namespace", &.{"-sonline::clone::namespace"});
                 helper.addTest("gitdaemon_sha256", &.{"-sonline::clone::sha256"});
                 helper.addTest("invasive", &.{ "-sfilter::stream::bigfile", "-sodb::largefiles", "-siterator::workdir::filesystem_gunk", "-srepo::init", "-srepo::init::at_filesystem_root", "-sonline::clone::connect_timeout_default" });
-                helper.addTest("online", &.{
-                    "-sonline",
-                    "-xonline::customcert",
-                    // These tests are disabled because they try to connect to an outdated bitbucket repository.
-                    // See https://github.com/libgit2/libgit2/pull/7326
-                    "-xonline::clone::credentials_via_custom_headers",
-                    "-xonline::clone::bitbucket_style",
-                    "-xonline::clone::bitbucket_uses_creds_in_url",
-                });
+                helper.addTest("online", &.{ "-sonline", "-xonline::customcert" });
                 helper.addTest("online_customcert", &.{"-sonline::customcert"});
                 helper.addTest("proxy", &.{"-sonline::clone::proxy"});
                 helper.addTest("ssh", &.{ "-sonline::push", "-sonline::clone::ssh_cert", "-sonline::clone::ssh_with_paths", "-sonline::clone::path_whitespace_ssh", "-sonline::clone::ssh_auth_methods" });

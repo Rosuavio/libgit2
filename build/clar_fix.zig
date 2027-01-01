@@ -1,7 +1,6 @@
-//! Usage: clar_fix <clar.c> <clar/fixture.h> <fixtures-dir>
+//! Usage: clar_fix <clar/fixture.h> <fixtures-dir>
 //! Replaces *reads* of the `CLAR_FIXTURE_PATH` macro definition in `clar/fixture.h` with
 //! the absolute path of `<fixtures-dir>`. `#ifdef`s are not affected.
-//! Also applies a patch to `clar.c` fixing a bad `stat` definition on Windows.
 
 const std = @import("std");
 
@@ -12,7 +11,6 @@ pub fn main(init: std.process.Init) !void {
     var args = try init.minimal.args.iterateAllocator(arena);
     std.debug.assert(args.skip());
 
-    const clar_c_path = args.next() orelse fatal("expected path to `clar.c` file", .{});
     const fixture_h_path = args.next() orelse fatal("expected path to `clar/fixture.h` file", .{});
     const fixture_dir_path = args.next() orelse fatal("expected path to test resources directory", .{});
 
@@ -50,53 +48,6 @@ pub fn main(init: std.process.Init) !void {
 
         const start = i + "return fixture_path(".len;
         src.replaceRangeAssumeCapacity(start, fixture_var_name.len, clean_fixture_path);
-
-        var writer = file.writer(io, &.{});
-        try writer.seekTo(0);
-        try writer.interface.writeAll(src.items);
-        try writer.end();
-    }
-
-    // Patch bad stat declaration in clar.c
-    // (See https://github.com/clar-test/clar/commit/02104ca0f81ef4105cf0c4a558ad7d24c8fe97c4)
-    patch_stat: {
-        // This fix only applies to windows builds.
-        if (@import("builtin").target.os.tag != .windows) break :patch_stat;
-
-        const file = try std.Io.Dir.cwd().openFile(io, clar_c_path, .{ .mode = .read_write });
-        defer file.close(io);
-        var src = try readIntoArraylist(io, arena, file, 0);
-
-        const to_remove =
-            "#\tif defined(_MSC_VER) || defined(__MINGW32__)\n" ++
-            "\ttypedef struct stat STAT_T;\n" ++
-            "#\telse\n" ++
-            "\ttypedef struct _stat STAT_T;\n" ++
-            "#\tendif\n";
-
-        const to_add =
-            "\t\ttypedef struct _stat STAT_T;\n" ++
-            "#\telse\n" ++
-            "\t\ttypedef struct stat STAT_T;\n";
-
-        comptime std.debug.assert(to_remove.len >= to_add.len);
-
-        {
-            const i = std.mem.indexOf(u8, src.items, to_remove) orelse break :patch_stat; // @Todo disambiguate whether patch was already applied or doesn't apply
-            src.replaceRangeAssumeCapacity(i, to_remove.len, "");
-        }
-        {
-            const match =
-                "#\tifndef stat\n" ++
-                "#\t\tdefine stat(path, st) _stat(path, st)\n" ++
-                "#\tendif\n";
-            const i = std.mem.indexOf(u8, src.items, match) orelse break :patch_stat; // @Todo disambiguate whether patch was already applied or doesn't apply
-
-            const start = i + ("#\tifndef stat\n" ++
-                "#\t\tdefine stat(path, st) _stat(path, st)\n").len;
-
-            src.insertSliceAssumeCapacity(start, to_add);
-        }
 
         var writer = file.writer(io, &.{});
         try writer.seekTo(0);
