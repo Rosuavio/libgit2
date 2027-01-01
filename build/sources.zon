@@ -234,6 +234,7 @@
         "pcre2_xclass.c",
     },
 
+    // deps/xdiff
     .xdiff = .{
         "xdiffi.c",
         "xemit.c",
@@ -242,6 +243,19 @@
         "xpatience.c",
         "xprepare.c",
         "xutils.c",
+    },
+
+    // deps/zlib
+    .zlib = .{
+        "adler32.c",
+        "crc32.c",
+        "deflate.c",
+        "infback.c",
+        "inffast.c",
+        "inflate.c",
+        "inftrees.c",
+        "trees.c",
+        "zutil.c",
     },
 
     // deps/ntlmclient

@@ -345,14 +345,34 @@ pub fn build(b: *std.Build) !void {
         features.addValues(.{ .GIT_REGEX_BUILTIN = 1 });
     }
     const zlib_includes = blk: {
-        const zlib_dep = b.dependency("zlib", .{
+        // @Todo: revert to allyourcodebase/zlib package after updating to zig 0.18.0
+        const zlib = b.createModule(.{
             .target = target,
             .optimize = optimize,
+            .link_libc = true,
         });
-        const zlib = zlib_dep.artifact("z");
-        mod.linkLibrary(zlib);
+        zlib.addIncludePath(libgit_src.path("deps/zlib"));
+        zlib.addCSourceFiles(.{
+            .root = libgit_src.path("deps/zlib"),
+            .files = &sources.zlib,
+            .flags = &.{
+                "-DNO_VIZ",
+                "-DNO_GZIP",
+                "-DHAVE_SYS_TYPES_H",
+                "-DHAVE_STDINT_H",
+                "-DHAVE_STDDEF_H",
+                "-DZ_HAVE_UNISTD_H",
+            },
+        });
+        mod.addIncludePath(libgit_src.path("deps/zlib"));
+        mod.linkLibrary(b.addLibrary(.{
+            .name = "z",
+            .linkage = .static,
+            .root_module = zlib,
+        }));
+
         features.addValues(.{ .GIT_COMPRESSION_ZLIB = 1 });
-        break :blk zlib.getEmittedIncludeTree();
+        break :blk libgit_src.path("deps/zlib");
     };
     // xdiff
     {
