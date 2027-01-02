@@ -111,7 +111,14 @@ pub fn build(b: *std.Build) !void {
             .GIT_IO_WSAPOLL = 1,
         });
 
-        mod.addWin32ResourceFile(.{ .file = libgit_src.path("src/libgit2/git2.rc") });
+        mod.addWin32ResourceFile(.{
+            .file = libgit_src.path("src/libgit2/git2.rc"),
+            .include_paths = &.{
+                // workaround resinator bug with an rc file that includes stdlib.h (mm_malloc.h missing)
+                // (See https://github.com/squeek502/resinator/issues/23)
+                std.Build.LazyPath.zig_lib.path(b, "include/"),
+            },
+        });
         mod.addCSourceFiles(.{
             .root = libgit_src.path("src/util"),
             .files = &sources.util_win32,
@@ -335,6 +342,13 @@ pub fn build(b: *std.Build) !void {
                 "-DPCRE2_EXP_DEFN=",
             },
         });
+
+        // libgit2 sources include pcre2 headers, which need to know we're
+        // linking it statically.
+        mod.addCMacro("PCRE2_STATIC", "");
+        mod.addCMacro("PCRE2_EXPORT", "");
+        mod.addCMacro("PCRE2_EXP_DECL", "");
+        mod.addCMacro("PCRE2_EXP_DEFN", "");
 
         mod.addIncludePath(libgit_src.path("deps/pcre2"));
         mod.linkLibrary(b.addLibrary(.{
