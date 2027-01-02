@@ -1,6 +1,6 @@
 .{
     .name = .libgit2,
-    .version = "1.0.0+1.9.0",
+    .version = "1.1.0-dev+1.9.0",
     .minimum_zig_version = "0.16.0",
     .fingerprint = 0x7f0051374dea2cba,
     .dependencies = .{
